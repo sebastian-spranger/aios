@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  aios:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - aios-data:/app/data
+    env_file:
+      - ../.env
+    environment:
+      - HOST=0.0.0.0
+      - WORKSPACE_ROOT=/app
+      - LOCAL_DATA_DIR=/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: aios-caddy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - aios
+
+volumes:
+  aios-data:
+  caddy-data:
+  caddy-config:

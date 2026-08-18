@@ -1,0 +1,58 @@
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+frontend/.env*
+!frontend/.env.example
+dashboard/.env*
+!dashboard/.env.example
+*.pem
+*.key
+
+# Local application state
+data/*
+!data/.keep
+logs/*
+graphify-out/*
+
+# Python tooling
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# JavaScript tooling and build output
+**/node_modules/
+frontend/dist/
+dashboard/.next/
+dashboard/out/
+
+# Internal instructions, private history, and machine-specific operations
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+agy
+AIOS_EVOLUTION_LOG.md
+AIOS_PRINCIPLES.md
+project_management/
+tasks/
+status.sh
+infra/
+backend/aios_telegram_daemon.py
+backend/tests/test_daemon_automation.py
+backend/tests/test_deepseek_launchers.py
+backend/tests/test_graphify_deepseek.py
+deploy/aios.service
+deploy/setup_oracle_vm.sh
+scripts/deploy_to_oracle.sh
+scripts/check_exhaustion.sh
+scripts/deepseek-worker
+scripts/ds
+scripts/generate_claude_mds.py
+scripts/graphify-deepseek
+scripts/ingest_all.py
+
+# Nested local repository metadata
+dashboard/.git/
