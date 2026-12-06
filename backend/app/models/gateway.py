@@ -74,7 +74,63 @@ PRICING_TABLE = {
     "gemini-3.1-pro-preview": {"input": 1.25, "cached_input": 0.31, "output": 5.00},
     "gemini-1.5-flash": {"input": 0.075, "cached_input": 0.01875, "output": 0.30},
     "gemini-1.5-pro": {"input": 1.25, "cached_input": 0.31, "output": 5.00},
+    # Grok (xAI) standard-context rates. Prompts at or above 200k tokens are doubled below.
+    "grok-4.7": {"input": 2.00, "cached_input": 0.50, "output": 6.00},
+    "grok-4.6": {"input": 2.00, "cached_input": 0.50, "output": 6.00},
+    "grok-4.5": {"input": 2.00, "cached_input": 0.30, "output": 6.00},
+    "grok-4.3": {"input": 1.25, "cached_input": 0.20, "output": 2.50},
+    "grok-4.20-0309-reasoning": {"input": 1.25, "cached_input": 0.20, "output": 2.50},
+    "grok-4.20-0309-non-reasoning": {"input": 1.25, "cached_input": 0.20, "output": 2.50},
+    "grok-4.20-multi-agent-0309": {"input": 1.25, "cached_input": 0.20, "output": 2.50},
 }
+
+_GROK_ALIASES = {"", "grok", "grok-latest"}
+_DEFAULT_GROK_MODEL = "grok-4.7"
+
+
+def is_grok_model(model: Optional[str]) -> bool:
+    """True when the caller explicitly selected a Grok model id or alias."""
+    if not model or not str(model).strip():
+        return False
+    model_lower = str(model).lower().strip()
+    return (
+        model_lower in _GROK_ALIASES
+        or model_lower.startswith("grok-")
+        or model_lower.startswith("grok/")
+        or model_lower.startswith("xai/")
+    )
+
+
+def resolve_grok_model_id(model: str, configured: Optional[str] = None) -> str:
+    """Map a Grok alias to the configured model id, leaving explicit ids unchanged."""
+    model_lower = str(model).lower().strip()
+    for prefix in ("xai/", "grok/"):
+        if model_lower.startswith(prefix):
+            model_lower = model_lower[len(prefix):]
+    if model_lower not in _GROK_ALIASES:
+        return model_lower
+
+    configured_value = (configured or _DEFAULT_GROK_MODEL).strip()
+    configured_lower = configured_value.lower()
+    for prefix in ("xai/", "grok/"):
+        if configured_lower.startswith(prefix):
+            configured_value = configured_value[len(prefix):]
+            configured_lower = configured_value.lower()
+    if configured_lower in _GROK_ALIASES:
+        return _DEFAULT_GROK_MODEL
+    return configured_lower
+
+
+def _cached_prompt_tokens(usage_raw: Dict[str, Any]) -> int:
+    """Reads cached prompt tokens from DeepSeek or OpenAI-compatible usage payloads."""
+    cached = usage_raw.get("prompt_cache_hit_tokens") or 0
+    details = usage_raw.get("prompt_tokens_details") or {}
+    if not cached and isinstance(details, dict):
+        cached = details.get("cached_tokens") or 0
+    try:
+        return int(cached)
+    except (TypeError, ValueError):
+        return 0
 
 
 def scrub_pii_and_secrets(text: str) -> str:
@@ -141,9 +197,17 @@ def scrub_pii_and_secrets(text: str) -> str:
 def calculate_cost(model: str, prompt_tokens: int, completion_tokens: int, cached_tokens: int = 0) -> float:
     """Calculates deterministic cost in USD for a given token usage."""
     # Normalize model key
-    clean_model = model.replace("gemini/", "").replace("deepseek/", "").lower()
-    rates = PRICING_TABLE.get(clean_model, {"input": 0.14, "cached_input": 0.014, "output": 0.28})
-    
+    clean_model = model.replace("gemini/", "").replace("deepseek/", "").replace("xai/", "").lower().strip()
+    if clean_model.startswith("grok/"):
+        clean_model = clean_model[len("grok/"):]
+    rates = PRICING_TABLE.get(clean_model)
+    if rates is None and clean_model.startswith("grok"):
+        rates = PRICING_TABLE[_DEFAULT_GROK_MODEL]
+    if rates is None:
+        rates = {"input": 0.14, "cached_input": 0.014, "output": 0.28}
+    if clean_model.startswith("grok") and prompt_tokens >= 200_000:
+        rates = {key: value * 2 for key, value in rates.items()}
+
     uncached_prompt = max(0, prompt_tokens - cached_tokens)
     cost = (
         (uncached_prompt * rates["input"] / 1_000_000.0)
@@ -156,7 +220,7 @@ def calculate_cost(model: str, prompt_tokens: int, completion_tokens: int, cache
 class AsyncModelGateway:
     """
     Asynchronous, non-blocking Multi-Provider Model Gateway for AIOS.
-    Native support for Google Gemini & DeepSeek with automatic PII scrubbing,
+    Native support for Google Gemini, DeepSeek, and optional Grok with automatic PII scrubbing,
     exponential retry backoff, and strict deterministic cost accounting.
     """
 
@@ -173,6 +237,9 @@ class AsyncModelGateway:
     def _resolve_provider(self, model: str) -> tuple[str, str]:
         """Resolves provider name and normalized model ID with automatic fallback."""
         model_lower = model.lower().strip()
+        if is_grok_model(model_lower):
+            configured = getattr(self.settings, "MODEL_GROK", _DEFAULT_GROK_MODEL)
+            return "grok", resolve_grok_model_id(model_lower, configured)
         if "gemini" in model_lower:
             if self.settings.GEMINI_API_KEY and self.settings.GEMINI_API_KEY.strip():
                 norm = model_lower.replace("gemini/", "")
@@ -225,6 +292,12 @@ class AsyncModelGateway:
                         sanitized_prompt, sanitized_system, resolved_model, "https://api.groq.com/openai/v1",
                         self.settings.GROQ_API_KEY, temperature, max_tokens, response_format
                     )
+                elif provider == "grok":
+                    resp = await self._call_openai_compatible(
+                        sanitized_prompt, sanitized_system, resolved_model, self.settings.XAI_BASE_URL,
+                        self.settings.XAI_API_KEY, temperature, max_tokens, response_format,
+                        provider="grok",
+                    )
                 else:  # deepseek default
                     resp = await self._call_openai_compatible(
                         sanitized_prompt, sanitized_system, resolved_model, self.settings.DEEPSEEK_BASE_URL,
@@ -264,9 +337,12 @@ class AsyncModelGateway:
         temperature: float,
         max_tokens: int,
         response_format: Optional[Dict[str, Any]] = None,
+        provider: str = "deepseek",
     ) -> GatewayResponse:
-        """Executes completion against standard OpenAI-compatible endpoints (DeepSeek, Groq)."""
+        """Executes completion against standard OpenAI-compatible endpoints (DeepSeek, Groq, Grok)."""
         if not api_key:
+            if provider == "grok":
+                raise APIKeyMissingException("XAI_API_KEY is not configured.")
             raise APIKeyMissingException(f"API key missing for endpoint: {base_url}")
 
         url = f"{base_url.rstrip('/')}/chat/completions"
@@ -295,7 +371,7 @@ class AsyncModelGateway:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.post(url, json=payload, headers=headers)
             if resp.status_code != 200:
-                raise ModelProviderException("deepseek", resp.status_code, resp.text)
+                raise ModelProviderException(provider, resp.status_code, resp.text)
 
             data = resp.json()
             choice = data["choices"][0]
@@ -306,14 +382,14 @@ class AsyncModelGateway:
             prompt_tokens = usage_raw.get("prompt_tokens", 0)
             completion_tokens = usage_raw.get("completion_tokens", 0)
             total_tokens = usage_raw.get("total_tokens", prompt_tokens + completion_tokens)
-            cached_tokens = usage_raw.get("prompt_cache_hit_tokens", 0)
+            cached_tokens = _cached_prompt_tokens(usage_raw)
 
             cost_usd = calculate_cost(actual_model, prompt_tokens, completion_tokens, cached_tokens)
 
             return GatewayResponse(
                 content=content,
                 model=actual_model,
-                provider="deepseek",
+                provider=provider,
                 finish_reason=finish_reason,
                 usage=GatewayUsage(
                     prompt_tokens=prompt_tokens,

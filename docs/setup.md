@@ -57,8 +57,9 @@ npm run dev
 
 Add only the credentials required by the feature under test:
 
-- `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `GROQ_API_KEY`
-  for model-backed features
+- `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, or
+  `XAI_API_KEY` for model-backed features. Grok stays unused until a caller
+  selects a `grok` model id. `MODEL_GROK` defaults to `grok-4.7`.
 - `VITE_CLERK_PUBLISHABLE_KEY` and matching backend Clerk settings for Clerk
   authentication
 - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` for the human action-gate bot

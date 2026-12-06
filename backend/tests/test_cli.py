@@ -17,6 +17,7 @@ def test_cli_status():
     result = runner.invoke(app, ["status"])
     assert result.exit_code == 0
     assert "AIOS" in result.output
+    assert "grok-4.7" in result.output
     assert "Current Month Telemetry" in result.output
 
 
