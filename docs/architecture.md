@@ -12,7 +12,7 @@ browser, API, orchestration logic, retrieval layer, and mutable state.
 | API | `backend/app/api/v1/` | HTTP contracts for auth, projects, knowledge, agents, governance, and dashboard data |
 | Orchestration | `backend/app/agents/`, `backend/app/services/` | Workflow execution, scoring, onboarding, graph analysis, and approval gates |
 | Persistence | `backend/app/database.py` | SQLite schema, FTS5 index, token ledger, action records, and optional vector table |
-| Provider gateway | `backend/app/models/`, `backend/app/utils/` | Model selection, provider calls, cost accounting, and deterministic fallback behavior |
+| Provider gateway | `backend/app/models/`, `backend/app/utils/` | Model selection, provider calls (including optional Grok on the xAI API), cost accounting, and deterministic fallback behavior |
 | Deployment | `deploy/` | Container image, local compose stack, and reverse-proxy example |
 
 ## Main request flow

@@ -67,6 +67,8 @@ def status_cmd():
         f"Mode: [bold {'green' if settings.AIOS_MODE == 'RUNNING' else 'yellow'}]{settings.AIOS_MODE}[/]\n"
         f"Fast Model: [magenta]{settings.MODEL_DEEPSEEK_FLASH}[/]\n"
         f"Architect Model: [magenta]{settings.MODEL_GEMINI_ARCHITECT}[/]\n"
+        f"Grok Model: [magenta]{settings.MODEL_GROK}[/] "
+        f"({'configured' if settings.XAI_API_KEY.strip() else 'not configured'})\n"
         f"Auth Enabled: [yellow]{settings.ENABLE_AUTH}[/]",
         title="🤖 AIOS Core",
         border_style="cyan"

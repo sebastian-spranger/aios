@@ -4,7 +4,13 @@ import json
 import httpx
 from typing import Dict, Any, List, Optional
 from app.config import settings
-from app.models.gateway import scrub_pii_and_secrets, gateway, calculate_cost
+from app.models.gateway import (
+    scrub_pii_and_secrets,
+    gateway,
+    calculate_cost,
+    is_grok_model,
+    resolve_grok_model_id,
+)
 
 
 class LLMClient:
@@ -16,6 +22,7 @@ class LLMClient:
     def __init__(self):
         self.deepseek_key = settings.DEEPSEEK_API_KEY
         self.gemini_key = settings.GEMINI_API_KEY
+        self.xai_key = settings.XAI_API_KEY
 
     def complete(self, prompt: str, system_prompt: str = "", model: str = None) -> str:
         """
@@ -28,6 +35,12 @@ class LLMClient:
         # Check Emergency Kill-Switch
         if settings.is_paused(scope="agent"):
             return "AIOS execution is currently PAUSED."
+
+        # Explicit Grok selection never falls through to another provider.
+        if is_grok_model(model):
+            if self.xai_key:
+                return self._call_grok_sync(sanitized_prompt, sanitized_system, model or settings.MODEL_GROK)
+            return self._deterministic_advisory(sanitized_prompt, sanitized_system)
 
         # 1. Try DeepSeek API if configured
         target_model = model or settings.MODEL_DEEPSEEK_FLASH
@@ -69,6 +82,34 @@ class LLMClient:
                     print(f"[LLMClient] DeepSeek HTTP Error {resp.status_code}: {resp.text}")
         except Exception as e:
             print(f"[LLMClient] DeepSeek API connection error: {e}")
+
+        return self._deterministic_advisory(prompt, system_prompt)
+
+    def _call_grok_sync(self, prompt: str, system_prompt: str, model: str) -> str:
+        url = f"{settings.XAI_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.xai_key}",
+        }
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        payload = {
+            "model": resolve_grok_model_id(model, settings.MODEL_GROK),
+            "messages": messages,
+            "temperature": 0.3,
+        }
+
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                resp = client.post(url, json=payload, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data["choices"][0]["message"]["content"] or ""
+                print(f"[LLMClient] Grok HTTP Error {resp.status_code}: {resp.text[:100]}")
+        except Exception as e:
+            print(f"[LLMClient] Grok API connection error: {e}")
 
         return self._deterministic_advisory(prompt, system_prompt)
 

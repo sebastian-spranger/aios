@@ -286,6 +286,7 @@ def isolated_worker_settings() -> Settings:
         MODEL_DEEPSEEK_FLASH=MODEL_ID,
         GEMINI_API_KEY="",
         GROQ_API_KEY="",
+        XAI_API_KEY="",
         LOCAL_DATA_DIR=str(worker_data_dir()),
         DB_FILE_NAME="aios.db",
         BUDGET_USD_MONTHLY=ROUTINE_BUDGET_USD,

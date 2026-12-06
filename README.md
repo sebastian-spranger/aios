@@ -22,6 +22,7 @@ side-effecting actions.
 - Local SQLite persistence with FTS5 and optional `sqlite-vec` embeddings
 - Hybrid retrieval using keyword and vector signals
 - Multi-tier model routing with token/cost ledger instrumentation
+- Optional Grok (xAI) chat completions, selected by model id; local mode stays the default
 - Human action gates and global pause/maintenance modes
 - Graph analysis for knowledge relationships and rule promotion
 - Docker-based local deployment without mounting an external workspace
@@ -128,6 +129,39 @@ example does not configure a public hostname or TLS.
 The default setup does not call any model provider. Add only the provider key
 needed for the feature you are testing. Clerk is optional and must be supplied
 through `VITE_CLERK_PUBLISHABLE_KEY`; there is no publishable key in source.
+
+## Using Grok
+
+Grok is optional. With no `XAI_API_KEY`, AIOS does not call xAI and keeps the
+local deterministic fallback, or whichever other provider you already configured.
+
+```bash
+export XAI_API_KEY="your-key"
+# optional overrides
+export XAI_BASE_URL="https://api.x.ai/v1"
+export MODEL_GROK="grok-4.7"
+```
+
+`MODEL_GROK` defaults to `grok-4.7`. Select it by passing `grok`, `grok-4.7`,
+or `xai/grok-4.7` as the model id. The bare alias `grok` uses `MODEL_GROK`.
+Other defaults stay on their existing providers.
+
+```python
+from app.models.gateway import AsyncModelGateway
+
+gateway = AsyncModelGateway()
+response = await gateway.complete(
+    "Summarize the risks in this design.",
+    system_prompt="Be concise.",
+    model="grok",
+)
+print(response.content)
+```
+
+The call is `POST https://api.x.ai/v1/chat/completions` with a bearer token.
+Standard-context prices are recorded on the token ledger; a prompt of 200k
+tokens or more uses xAI's long-context rates. Keep the API key in the
+environment or a local `.env` file, and do not commit it.
 
 ## Screenshots and demo
 

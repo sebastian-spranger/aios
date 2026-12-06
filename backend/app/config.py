@@ -133,11 +133,14 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = Field(default="", description="Google Gemini API Key")
     ANTHROPIC_API_KEY: str = Field(default="", description="Anthropic API Key")
     GROQ_API_KEY: str = Field(default="", description="Groq API Key")
+    XAI_API_KEY: str = Field(default="", description="xAI API key for optional Grok calls")
+    XAI_BASE_URL: str = "https://api.x.ai/v1"
 
     # Standard Model Identifiers
     MODEL_GEMINI_ARCHITECT: str = "gemini/gemini-2.5-pro"
     MODEL_DEEPSEEK_FLASH: str = "deepseek/deepseek-chat"
     MODEL_DEEPSEEK_PRO: str = "deepseek/deepseek-reasoner"
+    MODEL_GROK: str = "grok-4.7"
 
     DEFAULT_FAST_MODEL: str = "deepseek-flash"
     DEFAULT_REASONING_MODEL: str = "deepseek-v4-pro"
